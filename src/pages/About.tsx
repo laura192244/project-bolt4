@@ -2,7 +2,16 @@ import React, { useEffect, useState } from 'react';
 import { Mail, MapPin, Phone, Send } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
+import { supabase } from '../lib/supabase';
 
+
+interface MyMessage {
+  id: string;
+  message: string;
+  created_at: string;
+  reply: string | null;
+  replied_at: string | null;
+}
 export const About: React.FC = () => {
   const { t, language } = useLanguage();
   const { user } = useAuth();
@@ -10,7 +19,27 @@ export const About: React.FC = () => {
   const [formData, setFormData] = useState({ name: '', email: '', message: '' });
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState('');
+  const [sending, setSending] = useState(false);
 
+    const [myMessages, setMyMessages] = useState<MyMessage[]>([]);
+
+  const loadMine = async () => {
+    if (!user) {
+      setMyMessages([]);
+      return;
+    }
+    const { data } = await supabase
+      .from('contact_messages')
+      .select('id, message, created_at, reply, replied_at')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false });
+    setMyMessages((data ?? []) as MyMessage[]);
+  };
+
+  useEffect(() => {
+    loadMine();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);``
   useEffect(() => {
     if (user) setFormData((p) => ({ ...p, email: user.email || '' }));
   }, [user]);
@@ -20,7 +49,7 @@ export const About: React.FC = () => {
     setError('');
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
       setError(language === 'hy' ? 'Մուտք գործեք հաղորդագրություն ուղարկելու համար' : 'Please sign in to send a message');
@@ -38,7 +67,20 @@ export const About: React.FC = () => {
       setError(language === 'hy' ? 'Միայն տեքստ, ոչ կոդ' : 'Plain text only, no code');
       return;
     }
+    setSending(true);
+    const { error: insertError } = await supabase.from('contact_messages').insert({
+      user_id: user.id,
+      name: formData.name.trim(),
+      email: formData.email.trim(),
+      message: formData.message.trim(),
+    });
+    setSending(false);
+    if (insertError) {
+      setError(language === 'hy' ? 'Չհաջողվեց ուղարկել, փորձեք նորից' : 'Failed to send, please try again');
+      return;
+    }
     setSubmitted(true);
+     loadMine();
     setTimeout(() => {
       setSubmitted(false);
       setFormData({ name: '', email: user?.email || '', message: '' });
@@ -91,7 +133,7 @@ export const About: React.FC = () => {
                 <label className="label">{t.about.message}</label>
                 <textarea name="message" rows={5} value={formData.message} onChange={handleChange} className="field resize-none" />
               </div>
-              <button type="submit" disabled={!user} className="btn-primary w-full">
+              <button type="submit" disabled={!user || sending} className="btn-primary w-full">
                 <Send size={18} /> {t.about.send}
               </button>
             </form>
@@ -99,6 +141,33 @@ export const About: React.FC = () => {
         </div>
       </div>
 
+      {user && myMessages.length > 0 && (
+        <div className="card mt-6 p-8">
+          <h2 className="text-xl font-bold text-slate-900">
+            {language === 'hy' ? 'Իմ հաղորդագրությունները' : 'My messages'}
+          </h2>
+          <div className="mt-4 space-y-4">
+            {myMessages.map((m) => (
+              <div key={m.id} className="rounded-xl border border-slate-200 p-4">
+                <p className="text-xs text-slate-400">{new Date(m.created_at).toLocaleString()}</p>
+                <p className="mt-1 whitespace-pre-wrap text-slate-700">{m.message}</p>
+                {m.reply ? (
+                  <div className="mt-3 rounded-lg bg-emerald-50 border border-emerald-200 p-3">
+                    <p className="text-xs font-semibold text-emerald-700">
+                      {language === 'hy' ? 'Ադմինի պատասխանը' : 'Admin reply'}
+                    </p>
+                    <p className="mt-1 whitespace-pre-wrap text-slate-700">{m.reply}</p>
+                  </div>
+                ) : (
+                  <p className="mt-3 text-sm text-slate-400">
+                    {language === 'hy' ? 'Պատասխանը դեռ չկա' : 'No reply yet'}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="mt-6 grid gap-4 sm:grid-cols-3">
         <Stat value="4" label={language === 'hy' ? 'Դասընթաց' : 'Courses'} />
         <Stat value="20+" label={language === 'hy' ? 'Հարցեր' : 'Questions'} />

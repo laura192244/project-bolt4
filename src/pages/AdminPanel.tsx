@@ -2,11 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { Plus, Edit, Trash2, ArrowUp, ArrowDown, Settings, X, Save } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
+import { supabase } from '../lib/supabase';
 import { CourseRow, SubcourseRow, fetchCourses, pick } from '../lib/content';
 import { createCourse, updateCourse, deleteCourse, swapPositions } from '../lib/admin';
 import { AdminCourseEditor } from '../components/admin/AdminCourseEditor';
 import { AdminSubcourseEditor } from '../components/admin/AdminSubcourseEditor';
 import { AdminQuestionEditor } from '../components/admin/AdminQuestionEditor';
+import { AdminMessages } from '../components/admin/AdminMessages';
+import { AdminUsers } from '../components/admin/AdminUsers';
 
 interface CourseForm {
   id?: string;
@@ -33,6 +36,8 @@ export const AdminPanel: React.FC = () => {
   const [selectedSubcourse, setSelectedSubcourse] = useState<SubcourseRow | null>(null);
   const [quizEditing, setQuizEditing] = useState<{ quizId: string; title: string } | null>(null);
   const [form, setForm] = useState<CourseForm | null>(null);
+  const [tab, setTab] = useState<'courses' | 'messages' | 'users'>('courses');
+  const [unread, setUnread] = useState(0);
 
   const load = () => {
     setLoading(true);
@@ -44,6 +49,11 @@ export const AdminPanel: React.FC = () => {
 
   useEffect(() => {
     load();
+    supabase
+      .from('contact_messages')
+      .select('id', { count: 'exact', head: true })
+      .eq('is_read', false)
+      .then(({ count }) => setUnread(count ?? 0));
   }, []);
 
   if (!isAdmin) {
@@ -210,6 +220,23 @@ export const AdminPanel: React.FC = () => {
           </button>
         </div>
 
+        <div className="flex gap-2 mb-6">
+          <button onClick={() => setTab('courses')} className={`px-4 py-2 rounded-lg font-semibold ${tab === 'courses' ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700'}`}>
+            {language === 'hy' ? 'Դասընթացներ' : 'Courses'}
+          </button>
+          <button onClick={() => setTab('messages')} className={`px-4 py-2 rounded-lg font-semibold ${tab === 'messages' ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700'}`}>
+            {language === 'hy' ? 'Հաղորդագրություններ' : 'Messages'}{unread > 0 && ` (${unread})`}
+          </button>
+          <button onClick={() => setTab('users')} className={`px-4 py-2 rounded-lg font-semibold ${tab === 'users' ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700'}`}>
+            {language === 'hy' ? 'Ադմիններ' : 'Admins'}
+          </button>
+        </div>
+
+        {tab === 'messages' ? (
+          <AdminMessages onUnreadChange={setUnread} />
+        ) : tab === 'users' ? (
+          <AdminUsers />
+        ) : (<>
         {error && <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-4">{error}</div>}
         {loading && <p className="text-center text-slate-500">{language === 'hy' ? 'Բեռնվում է...' : 'Loading...'}</p>}
 
@@ -256,6 +283,7 @@ export const AdminPanel: React.FC = () => {
             <p className="text-slate-500">{language === 'hy' ? 'Դասընթացներ չկան։' : 'No courses yet.'}</p>
           )}
         </div>
+        </>)}
       </div>
     </div>
   );
