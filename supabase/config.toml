@@ -1,0 +1,16 @@
+project_id = "project-bolt4"
+
+[local_smtp]
+enabled = false
+
+[auth]
+site_url = "http://localhost:5173"
+additional_redirect_urls = [
+  "http://localhost:5173/?confirm-email=1",
+  "http://127.0.0.1:5173",
+  "http://127.0.0.1:5173/?confirm-email=1",
+]
+
+[auth.email]
+enable_confirmations = true
+otp_expiry = 3600

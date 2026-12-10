@@ -23,10 +23,6 @@ interface AuthResult {
   error: string | null;
 }
 
-interface SignupResult extends AuthResult {
-  needsConfirmation: boolean;
-}
-
 interface AuthContextType {
   user: AuthUser | null;
   loading: boolean;
@@ -34,7 +30,8 @@ interface AuthContextType {
   isAdmin: boolean;
   passwordRecovery: boolean;
   login: (email: string, password: string) => Promise<AuthResult>;
-  signup: (data: SignupData) => Promise<SignupResult>;
+  signup: (data: SignupData) => Promise<AuthResult>;
+  resendConfirmation: (email: string) => Promise<AuthResult>;
   logout: () => Promise<void>;
   sendPasswordReset: (email: string) => Promise<AuthResult>;
   updatePassword: (newPassword: string) => Promise<AuthResult>;
@@ -43,6 +40,8 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const confirmationRedirect = () => new URL('/?confirm-email=1', window.location.origin).href;
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
@@ -50,24 +49,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     let active = true;
+    let sessionVersion = 0;
 
-    // Turn a Supabase session into our AuthUser by joining the profile row.
-    const applySession = async (session: Session | null) => {
-      if (!active) return;
+    const applySession = async (session: Session | null, version: number) => {
+      if (!active || version !== sessionVersion) return;
 
-      if (!session?.user) {
+      if (!session?.user.email_confirmed_at) {
         setUser(null);
         setLoading(false);
         return;
       }
 
+      setUser((previous) => previous?.id === session.user.id ? previous : null);
       const { data: profile } = await supabase
         .from('profiles')
         .select('first_name, last_name, birthday, role')
         .eq('id', session.user.id)
         .maybeSingle();
 
-      if (!active) return;
+      if (!active || version !== sessionVersion) return;
 
       setUser({
         id: session.user.id,
@@ -80,15 +80,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setLoading(false);
     };
 
-    supabase.auth.getSession().then(({ data }) => applySession(data.session));
-
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true);
+      const version = ++sessionVersion;
       // Defer: calling other supabase methods directly inside this callback
       // can deadlock the internal auth lock.
-      setTimeout(() => applySession(session), 0);
+      setTimeout(() => applySession(session, version), 0);
     });
 
     return () => {
@@ -98,7 +97,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const login = async (email: string, password: string): Promise<AuthResult> => {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    if (!error && !data.user?.email_confirmed_at) {
+      await supabase.auth.signOut({ scope: 'local' });
+      return { error: 'Email not confirmed' };
+    }
     return { error: error?.message ?? null };
   };
 
@@ -108,19 +111,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     birthday,
     email,
     password,
-  }: SignupData): Promise<SignupResult> => {
+  }: SignupData): Promise<AuthResult> => {
     const { data, error } = await supabase.auth.signUp({
-      email,
+      email: email.trim(),
       password,
       options: {
+        emailRedirectTo: confirmationRedirect(),
         // These become the user's metadata, which the DB trigger reads to
         // build the profiles row. Keys MUST match the trigger: first_name, last_name, birthday.
         data: { first_name: firstName, last_name: lastName, birthday: birthday ?? '' },
       },
     });
-    if (error) return { error: error.message, needsConfirmation: false };
-    // If "Confirm email" is ON, there is no session yet — the user must confirm first.
-    return { error: null, needsConfirmation: !data.session };
+    if (error) return { error: error.message };
+    if (data.session) {
+      await supabase.auth.signOut({ scope: 'local' });
+      return { error: 'Email confirmation is not configured' };
+    }
+    return { error: null };
+  };
+
+  const resendConfirmation = async (email: string): Promise<AuthResult> => {
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email: email.trim(),
+      options: { emailRedirectTo: confirmationRedirect() },
+    });
+    return { error: error?.message ?? null };
   };
 
   const logout = async () => {
@@ -154,6 +170,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         passwordRecovery,
         login,
         signup,
+        resendConfirmation,
         logout,
         sendPasswordReset,
         updatePassword,

@@ -6,9 +6,10 @@ import { mapAuthError } from '../lib/authErrors';
 
 interface LoginProps {
   onNavigate: (page: string) => void;
+  onResendConfirmation: (email: string) => void;
 }
 
-export const Login: React.FC<LoginProps> = ({ onNavigate }) => {
+export const Login: React.FC<LoginProps> = ({ onNavigate, onResendConfirmation }) => {
   const { login, sendPasswordReset } = useAuth();
   const { t, language } = useLanguage();
 
@@ -39,7 +40,7 @@ export const Login: React.FC<LoginProps> = ({ onNavigate }) => {
       setError(mapAuthError(loginError, language));
       return;
     }
-    onNavigate('courses');
+    onNavigate('account');
   };
 
   const handleSendReset = async () => {
@@ -99,6 +100,10 @@ export const Login: React.FC<LoginProps> = ({ onNavigate }) => {
                   {language === 'hy' ? 'Մոռացե՞լ եք գաղտնաբառը' : 'Forgot password?'}
                 </button>
               </div>
+              <button type="button" onClick={() => onResendConfirmation(formData.email.trim())}
+                className="text-sm font-medium text-brand-600 hover:text-brand-700">
+                {language === 'hy' ? 'Նորից ուղարկել հաստատման նամակը' : 'Resend confirmation email'}
+              </button>
 
               <button type="submit" disabled={submitting} className="btn-primary w-full">
                 {submitting ? (language === 'hy' ? 'Մուտք...' : 'Signing in...') : t.auth.loginButton}

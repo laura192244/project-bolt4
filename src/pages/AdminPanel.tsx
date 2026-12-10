@@ -1,7 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Plus, Edit, Trash2, ArrowUp, ArrowDown, Settings, X, Save } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
-import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 import { CourseRow, SubcourseRow, fetchCourses, pick } from '../lib/content';
 import { createCourse, updateCourse, deleteCourse, swapPositions } from '../lib/admin';
@@ -23,8 +22,7 @@ interface CourseForm {
 const inputCls =
   'w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent';
 
-export const AdminPanel: React.FC = () => {
-  const { isAdmin } = useAuth();
+export const AdminPanel: React.FC<{ ownerId: string }> = ({ ownerId }) => {
   const { language } = useLanguage();
 
   const [courses, setCourses] = useState<CourseRow[]>([]);
@@ -39,13 +37,13 @@ export const AdminPanel: React.FC = () => {
   const [tab, setTab] = useState<'courses' | 'messages' | 'users'>('courses');
   const [unread, setUnread] = useState(0);
 
-  const load = () => {
+  const load = useCallback(() => {
     setLoading(true);
-    fetchCourses()
+    fetchCourses(ownerId)
       .then(setCourses)
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
-  };
+  }, [ownerId]);
 
   useEffect(() => {
     load();
@@ -54,15 +52,7 @@ export const AdminPanel: React.FC = () => {
       .select('id', { count: 'exact', head: true })
       .eq('is_read', false)
       .then(({ count }) => setUnread(count ?? 0));
-  }, []);
-
-  if (!isAdmin) {
-    return (
-      <div className="min-h-screen flex items-center justify-center text-slate-600">
-        {language === 'hy' ? 'Հասանելի չէ' : 'Not authorized'}
-      </div>
-    );
-  }
+  }, [load]);
 
   // --- Quiz question editor ---
   if (quizEditing) {

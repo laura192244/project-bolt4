@@ -9,11 +9,41 @@ import { Login } from './pages/Login';
 import { About } from './pages/About';
 import { AdminPanel } from './pages/AdminPanel';
 import { ResetPassword } from './pages/ResetPassword';
+import { ConfirmEmail } from './pages/ConfirmEmail';
+
+const initialUrl = new URL(window.location.href);
+const confirmationCallback = initialUrl.searchParams.has('confirm-email');
+const callbackHash = new URLSearchParams(initialUrl.hash.slice(1));
+const confirmationLinkSucceeded = callbackHash.get('type') === 'signup'
+  && callbackHash.has('access_token') && !callbackHash.has('error');
 
 function AppShell() {
-  const [currentPage, setCurrentPage] = useState('home');
-  const { loading, passwordRecovery } = useAuth();
+  const [currentPage, setCurrentPage] = useState(confirmationCallback ? 'confirmation-callback' : 'home');
+  const [confirmationEmail, setConfirmationEmail] = useState('');
+  const { loading, user, isAdmin, passwordRecovery } = useAuth();
   const { language } = useLanguage();
+
+  const navigate = (page: string) => {
+    if (currentPage === 'confirmation-callback') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('confirm-email');
+      url.hash = '';
+      window.history.replaceState(window.history.state, '', url);
+    }
+    setCurrentPage(page);
+  };
+
+  const showConfirmation = (page: 'confirmation-pending' | 'confirmation-resend', email: string) => {
+    setConfirmationEmail(email);
+    navigate(page);
+  };
+
+  const loginPage = () => (
+    <Login onNavigate={navigate} onResendConfirmation={(email) => showConfirmation('confirmation-resend', email)} />
+  );
+
+  const accountPage = isAdmin ? 'admin' : 'courses';
+  const page = currentPage === 'account' ? accountPage : currentPage;
 
   if (loading) {
     return (
@@ -27,29 +57,34 @@ function AppShell() {
   }
 
   const renderPage = () => {
-    switch (currentPage) {
+    switch (page) {
       case 'home':
-        return <Home onNavigate={setCurrentPage} />;
+        return <Home onNavigate={navigate} />;
       case 'courses':
-        return <Courses />;
+        return user ? <Courses key={user.id} /> : loginPage();
       case 'signup':
-        return <SignUp onNavigate={setCurrentPage} />;
+        return <SignUp onNavigate={navigate} onConfirmation={(email) => showConfirmation('confirmation-pending', email)} />;
       case 'login':
-        return <Login onNavigate={setCurrentPage} />;
+        return loginPage();
+      case 'confirmation-pending':
+      case 'confirmation-resend':
+        return <ConfirmEmail key={page} initialEmail={confirmationEmail} status={page === 'confirmation-pending' ? 'pending' : 'resend'} onNavigate={navigate} />;
+      case 'confirmation-callback':
+        return <ConfirmEmail initialEmail="" status={user && confirmationLinkSucceeded ? 'confirmed' : 'invalid'} onNavigate={navigate} />;
       case 'about':
         return <About />;
       case 'admin':
-        return <AdminPanel />;
+        return user && isAdmin ? <AdminPanel key={user.id} ownerId={user.id} /> : loginPage();
       default:
-        return <Home onNavigate={setCurrentPage} />;
+        return <Home onNavigate={navigate} />;
     }
   };
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <Navigation currentPage={currentPage} onNavigate={setCurrentPage} />
+      <Navigation currentPage={page} onNavigate={navigate} />
       {/* A password-recovery link takes over the whole view until it's resolved. */}
-      {passwordRecovery ? <ResetPassword onNavigate={setCurrentPage} /> : renderPage()}
+      {passwordRecovery ? <ResetPassword onNavigate={navigate} /> : renderPage()}
     </div>
   );
 }

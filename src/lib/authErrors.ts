@@ -3,6 +3,12 @@
 export function mapAuthError(message: string, language: 'hy' | 'en'): string {
   const m = message.toLowerCase();
 
+  if (m.includes('email confirmation is not configured')) {
+    return language === 'hy'
+      ? 'Էլ․ հասցեի հաստատումը հասանելի չէ։ Դիմեք կայքի ադմինին։'
+      : 'Email confirmation is unavailable. Contact the site administrator.';
+  }
+
   if (m.includes('invalid login credentials')) {
     return language === 'hy' ? 'Սխալ էլ․ հասցե կամ գաղտնաբառ' : 'Invalid email or password';
   }

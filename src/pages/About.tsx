@@ -39,7 +39,7 @@ export const About: React.FC = () => {
   useEffect(() => {
     loadMine();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);``
+  }, [user]);
   useEffect(() => {
     if (user) setFormData((p) => ({ ...p, email: user.email || '' }));
   }, [user]);

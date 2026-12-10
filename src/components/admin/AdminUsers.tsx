@@ -42,7 +42,7 @@ export const AdminUsers: React.FC = () => {
     const { data: existing, error: findErr } = await supabase
       .from('profiles')
       .select('id, role')
-      .ilike('email', email)
+      .eq('email', email)
       .maybeSingle();
     if (findErr) {
       setError(findErr.message);

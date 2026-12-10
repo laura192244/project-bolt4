@@ -50,11 +50,10 @@ export function pick(lang: Lang, hy: string | null, en: string | null): string {
 }
 
 // ---- Queries ----------------------------------------------------------------
-export async function fetchCourses(): Promise<CourseRow[]> {
-  const { data, error } = await supabase
-    .from('courses')
-    .select('*')
-    .order('position', { ascending: true });
+export async function fetchCourses(ownerId?: string): Promise<CourseRow[]> {
+  const query = supabase.from('courses').select('*').order('position', { ascending: true });
+  if (ownerId) query.eq('owner_id', ownerId);
+  const { data, error } = await query;
   if (error) throw error;
   return (data ?? []) as CourseRow[];
 }
